@@ -352,9 +352,14 @@ def test_dashboard_totals_and_history(db_path):
 
 
 def test_dashboard_range_filters_by_published_at(db_path):
+    from datetime import date, timedelta
+
     conn = connect(db_path)
     _add(conn, "老文章", appmsgid="1", published_at="2020-01-01 10:00:00")
-    _add(conn, "新文章", appmsgid="2", published_at="2026-09-10 10:00:00")
+    # ⚠️ 必须用相对今天算,不能写死某一天 —— 这条测试原先硬编码 2026-09-10,
+    # 一旦真实日期越过"近 7 天"窗口就必然失败(2026-12-02 实测踩到)。
+    recent_day = (date.today() - timedelta(days=2)).strftime("%Y-%m-%d 10:00:00")
+    _add(conn, "新文章", appmsgid="2", published_at=recent_day)
     conn.commit()
     conn.close()
 

@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
-import { api } from '../api.js'
+import { api, rangeQuery } from '../api.js'
 import { toast } from '../toast.js'
 import RangePicker from '../components/RangePicker.vue'
 import {
@@ -15,6 +15,8 @@ const cfg = ref({})              // 全量配置(取分析参数)
 const report = ref(null)         // 当前时间范围下的分析报告(实时聚类)
 const reportMeta = ref('')
 const range = ref('today')       // 时间范围:默认当天(信息每天累积,不筛选会越来越长)
+const dateFrom = ref('')         // 仅 range='custom' 时生效
+const dateTo = ref('')
 const rangeHint = ref('')
 const loading = ref(false)
 const running = ref(false)
@@ -66,7 +68,8 @@ async function rebuildProfile() {
 async function loadReport() {
   // 只刷新报告,不动下面的参数表单(切时间范围时不该清掉用户没保存的改动)
   try {
-    const r = await api.get(`/analyze/report?range=${range.value}`)
+    const q = rangeQuery(range.value, dateFrom.value, dateTo.value)
+    const r = await api.get(`/analyze/report?${q}`)
     report.value = (r && r.report) || null
     rangeHint.value = r && r.live
       ? `按「${r.range_label || ''}」实时聚类 · 素材 ${r.source_count || 0} 条`
@@ -437,7 +440,8 @@ onUnmounted(() => { if (offDone) offDone() })
           </button>
         </div>
         <div style="margin:8px 0;">
-          <RangePicker v-model="range" @update:modelValue="loadReport" />
+          <RangePicker v-model="range" v-model:from="dateFrom" v-model:to="dateTo"
+                       @change="loadReport" />
         </div>
         <div class="meta" style="margin:0 0 8px;">{{ rangeHint }}</div>
         <div v-if="reportMeta" class="meta warn-text" style="margin:0 0 8px;">{{ reportMeta }}</div>
@@ -448,7 +452,10 @@ onUnmounted(() => { if (offDone) offDone() })
 
         <template v-else>
           <div class="note" v-if="report.total_topics !== undefined">
-            共分析 {{ report.total_topics }} 条热点 → {{ report.clusters }} 个主题
+            共分析 {{ report.total_topics }} 条热点 → {{ report.multi_article || report.clusters }} 件「多来源事件」
+            <span class="meta" style="margin-left:6px;">
+              (覆盖 {{ report.covered || 0 }} 条报道,其余为单条独立新闻)
+            </span>
           </div>
 
           <div v-if="report.topics && report.topics.length" class="mt8">
@@ -468,8 +475,18 @@ onUnmounted(() => { if (offDone) offDone() })
                   <span class="badge blue">{{ t.hot_count }} 条</span>
                 </span>
               </div>
-              <div class="meta" style="margin-top:4px;">{{ t.suggested_angle }}</div>
-              <div class="meta" style="margin-top:2px; color:var(--primary);">点击查看分析摘要 ›</div>
+              <!-- 列表里直接给一条**具体事实**,而不是"围绕 X 展开事件回顾"这种模板句。
+                   这一句就是"整合信息"的产物:从多条报道里抽出的、带数字/引述的那条。 -->
+              <div v-if="t.points && t.points.length" class="topic-fact">{{ t.points[0] }}</div>
+              <div v-else class="topic-fact muted">{{ t.brief || '该主题暂无可用摘要' }}</div>
+              <div class="topic-foot">
+                <span>{{ t.summary || '' }}</span>
+                <span v-if="t.cohesion !== undefined" class="topic-coh"
+                      :title="'凝聚度:簇内两两平均相似度,越高说明越像同一件事'">
+                  {{ t.cohesion >= 0.5 ? '说法一致' : (t.cohesion <= 0.28 ? '角度分散' : '相关') }}
+                </span>
+                <span class="topic-more">查看摘要与报道 ›</span>
+              </div>
             </div>
           </div>
         </template>
@@ -676,8 +693,13 @@ onUnmounted(() => { if (offDone) offDone() })
           <div v-if="!selected" class="empty">← 点击左侧主题查看聚类摘要与成员报道</div>
           <template v-else>
             <div class="note" style="white-space:pre-wrap; margin:8px 0 10px;">{{ selected.summary || '暂无摘要' }}</div>
-            <div class="meta" style="margin-bottom:6px;">
-              建议角度:{{ selected.suggested_angle }}
+            <!-- 抽取式要点:从各条报道里挑出的、带数字/引述的事实句。
+                 这是"整合信息"的实际产出,比标签有用得多。 -->
+            <div v-if="selected.points && selected.points.length" class="points-box">
+              <div class="points-title">可引用的事实</div>
+              <ul>
+                <li v-for="(p, i) in selected.points" :key="i">{{ p }}</li>
+              </ul>
             </div>
             <div v-if="selected.members && selected.members.length" class="mt8">
               <div class="row between wrap" style="margin-bottom:4px;">
@@ -779,14 +801,56 @@ onUnmounted(() => { if (offDone) offDone() })
 <style scoped>
 .topic-card {
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   padding: 10px 12px;
   margin-bottom: 8px;
-  background: #fcfbf8;
+  background: var(--surface-3);
 }
 .topic-card.clickable { cursor: pointer; transition: border-color .12s; }
 .topic-card.clickable:hover { border-color: var(--primary); }
 .topic-card.sel { border-color: var(--primary); background: var(--primary-light); }
+
+/* 主题卡里那句"具体事实":整份报告最该被读的一行 */
+.topic-fact {
+  margin-top: 6px;
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--text-sub);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.topic-fact.muted { color: var(--text-mute); }
+.topic-foot {
+  display: flex; align-items: center; gap: 8px;
+  margin-top: 5px; font-size: 11.5px; color: var(--text-mute);
+}
+.topic-foot > span:first-child { flex: 1; min-width: 0; }
+.topic-coh {
+  flex: none; padding: 1px 7px; border-radius: 9px;
+  background: var(--surface-2); color: var(--text-sub);
+}
+.topic-more { flex: none; color: var(--primary); }
+
+/* 可引用事实:浅底 + 左侧主色线,和正文区分开 */
+.points-box {
+  border-left: 3px solid var(--primary);
+  background: var(--primary-soft);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  padding: 8px 12px;
+  margin-bottom: 10px;
+}
+.points-title {
+  font-size: 11px; font-weight: 600; color: var(--primary);
+  letter-spacing: 0.03em; margin-bottom: 4px;
+}
+.points-box ul { margin: 0; padding-left: 16px; }
+.points-box li {
+  font-size: 12.5px; line-height: 1.75; color: var(--text-sub);
+  margin-bottom: 3px;
+}
+.points-box li:last-child { margin-bottom: 0; }
 .member-row {
   border-bottom: 1px dashed var(--border);
   padding: 6px 0;
@@ -805,23 +869,23 @@ onUnmounted(() => { if (offDone) offDone() })
 .picked-row .idx {
   flex: 0 0 auto; width: 22px; height: 22px; line-height: 22px;
   text-align: center; border-radius: 50%;
-  background: #e5e3dc; color: #888; font-size: 11px;
+  background: var(--surface-2); color: var(--text-sub); font-size: 11px;
 }
 .picked-row .idx.main { background: var(--primary); color: #fff; }
 
 .gen-progress { margin-top: 12px; border-top: 1px solid var(--border); padding-top: 10px; }
 .steps-mini { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .step-chip {
-  font-size: 12px; padding: 2px 8px; border-radius: 10px;
-  background: #eeece6; color: #777;
+  font-size: 11.5px; padding: 2px 9px; border-radius: 20px;
+  background: var(--surface-2); color: var(--text-sub);
 }
-.step-chip.success { background: #e6f4ea; color: #1b5e20; }
-.step-chip.failed { background: #fdecea; color: #b3261e; }
-.step-chip.running { background: #e8f0fe; color: #185fa5; }
+.step-chip.success { background: var(--success-light); color: var(--success); }
+.step-chip.failed { background: var(--danger-light); color: var(--danger); }
+.step-chip.running { background: var(--primary-light); color: var(--primary); }
 
-.err-line { color: #b3261e; font-size: 12px; margin-top: 4px; word-break: break-all; }
-.hint-line { color: #7a5c00; font-size: 12px; margin-top: 4px; }
-.note-line { color: #1b5e20; font-size: 12px; margin-top: 4px; }
+.err-line { color: var(--danger); font-size: 12px; margin-top: 4px; word-break: break-all; }
+.hint-line { color: var(--warn); font-size: 12px; margin-top: 4px; }
+.note-line { color: var(--success); font-size: 12px; margin-top: 4px; }
 
 /* 两步生成 */
 .rec-box {
@@ -834,29 +898,29 @@ onUnmounted(() => { if (offDone) offDone() })
   background: var(--warn-light); border-left: 3px solid var(--warn);
 }
 .tension-card {
-  border: 1px solid var(--border); border-radius: 8px;
+  border: 1px solid var(--border); border-radius: var(--radius-sm);
   padding: 8px 11px; margin-top: 8px; cursor: pointer;
-  background: #fff; transition: border-color .12s;
+  background: var(--card); transition: border-color .12s;
 }
 .tension-card:hover { border-color: var(--warn); }
 .tension-card.sel { border-color: var(--warn); background: var(--warn-light); }
 .tension-card .idx {
   flex: 0 0 auto; width: 22px; height: 22px; line-height: 22px;
   text-align: center; border-radius: 50%;
-  background: #e5e3dc; color: #888; font-size: 11px;
+  background: var(--surface-2); color: var(--text-sub); font-size: 11px;
 }
 .tension-card .idx.main { background: var(--warn); color: #fff; }
 .thesis-card {
-  border: 1px solid var(--border); border-radius: 8px;
+  border: 1px solid var(--border); border-radius: var(--radius-sm);
   padding: 9px 11px; margin-top: 8px; cursor: pointer;
-  background: #fcfbf8; transition: border-color .12s;
+  background: var(--surface-3); transition: border-color .12s;
 }
 .thesis-card:hover { border-color: var(--primary); }
 .thesis-card.sel { border-color: var(--primary); background: var(--primary-light); }
 .thesis-card .idx {
   flex: 0 0 auto; width: 22px; height: 22px; line-height: 22px;
   text-align: center; border-radius: 50%;
-  background: #e5e3dc; color: #888; font-size: 11px;
+  background: var(--surface-2); color: var(--text-sub); font-size: 11px;
 }
 .thesis-card .idx.main { background: var(--primary); color: #fff; }
 .step-two {

@@ -5,11 +5,13 @@
 // 范围 = **本系统已确认发布**的文章(状态 published/backfilled + 有发布时间),
 // 由后端 `_published_articles()` 定义 —— 这就是需求里"只追踪通过本系统发布的文章"。
 import { ref, computed, onMounted, onActivated } from 'vue'
-import { api } from '../api.js'
+import { api, rangeQuery } from '../api.js'
 import { toast } from '../toast.js'
 import RangePicker from '../components/RangePicker.vue'
 
 const range = ref('all')          // 发文不频繁,默认看全量更实用
+const dateFrom = ref('')          // 仅 range='custom' 时生效
+const dateTo = ref('')
 const data = ref(null)
 const loading = ref(false)
 const refreshing = ref(false)
@@ -36,7 +38,8 @@ const missingReal = computed(() => Math.max(
 async function load() {
   loading.value = true
   try {
-    data.value = await api.get(`/backfill/stats?range=${range.value}`)
+    const q = rangeQuery(range.value, dateFrom.value, dateTo.value)
+    data.value = await api.get(`/backfill/stats?${q}`)
   } catch (e) {
     toast('加载回流数据失败: ' + e.message, 'err')
   } finally {
@@ -94,7 +97,7 @@ onActivated(() => { if (entered) load(); entered = true })
     </div>
 
     <div class="card" style="padding:12px 16px;">
-      <RangePicker v-model="range" @update:modelValue="load"
+      <RangePicker v-model="range" v-model:from="dateFrom" v-model:to="dateTo" @change="load"
         :hint="`共追踪 ${summary.published_total || 0} 篇` + (summary.last_fetched_at ? ` · 上次抓取 ${summary.last_fetched_at}` : '')" />
     </div>
 
@@ -178,7 +181,7 @@ onActivated(() => { if (entered) load(); entered = true })
               </td>
             </tr>
             <tr v-if="expanded === r.id">
-              <td colspan="13" style="background:#faf9f5;">
+              <td colspan="13" style="background: var(--surface-3);">
                 <div class="row" style="gap:14px; align-items:flex-start;">
                   <div class="grow">
                     <div class="meta" style="margin-bottom:6px;">阅读量对比(相对最高的一篇)</div>
@@ -218,7 +221,7 @@ onActivated(() => { if (entered) load(); entered = true })
 <style scoped>
 .bar-row { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; }
 .bar-label { width: 34px; font-size: 12px; color: var(--text-sub); }
-.bar { flex: 1; max-width: 420px; height: 14px; background: #ecebe4; border-radius: 7px; overflow: hidden; }
-.bar-fill { height: 100%; background: var(--primary); border-radius: 7px; }
+.bar { flex: 1; max-width: 420px; height: 8px; background: var(--surface-2); border-radius: 5px; overflow: hidden; }
+.bar-fill { height: 100%; background: var(--primary); border-radius: 5px; transition: width 0.3s ease; }
 .bar-num { font-size: 12px; color: var(--text-sub); min-width: 34px; }
 </style>

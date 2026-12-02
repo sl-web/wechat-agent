@@ -1,6 +1,6 @@
 <script setup>
 import { ref, onMounted, onActivated, computed } from 'vue'
-import { api } from '../api.js'
+import { api, rangeQuery } from '../api.js'
 import { toast } from '../toast.js'
 import { canDelete, useBulk } from '../bulk.js'
 import RangePicker from '../components/RangePicker.vue'
@@ -10,6 +10,8 @@ const lib = ref(null)
 const curFilter = ref('all')
 // 时间范围:默认**当天**(每天信息都会累积,不筛选的话列表会越来越长)
 const range = ref('today')
+const dateFrom = ref('')          // 仅 range='custom' 时生效
+const dateTo = ref('')
 
 const STATUS_META = [
   { key: 'generated', label: '已生成', cls: 'blue' },
@@ -37,8 +39,9 @@ const undeletablePicked = computed(() => rows.value.filter((r) => has(r.id) && !
 async function load() {
   loading.value = true
   try {
+    const q = rangeQuery(range.value, dateFrom.value, dateTo.value)
     lib.value = await api.get(
-      `/review/articles?status=${curFilter.value}&range=${range.value}&limit=500`)
+      `/review/articles?status=${curFilter.value}&${q}&limit=500`)
     prune(rows.value)               // 刷新后清掉已不存在的选中项
   } catch (e) {
     toast('加载失败: ' + e.message, 'err')
@@ -134,7 +137,8 @@ onActivated(() => { if (entered) load(); entered = true })
 
     <!-- 时间范围 + 状态筛选 -->
     <div class="card" style="padding: 12px 16px;">
-      <RangePicker v-model="range" @update:modelValue="onRangeChange" />
+      <RangePicker v-model="range" v-model:from="dateFrom" v-model:to="dateTo"
+                   @change="onRangeChange" />
       <div class="row wrap" style="margin-top:10px;">
         <button class="chip" :class="{ active: curFilter === 'all' }" @click="setFilter('all')">
           <!-- 用 all_total(库里总数);不能用 total —— 那是"当前筛选命中的条数",
@@ -233,18 +237,25 @@ onActivated(() => { if (entered) load(); entered = true })
 <style scoped>
 .chip {
   border: 1px solid var(--border);
-  background: #fff;
-  padding: 5px 12px;
-  border-radius: 18px;
+  background: var(--card);
+  padding: 4px 12px;
+  border-radius: 20px;
   cursor: pointer;
-  font-size: 13px;
+  font-size: 12.5px;
+  color: var(--text-sub);
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  transition: border-color 0.12s ease, background 0.12s ease, color 0.12s ease;
 }
-.chip:hover { border-color: var(--primary); }
-.chip.active { border-color: var(--primary); background: var(--primary-light); }
-.chip-n { color: var(--text-sub); font-size: 12px; }
+.chip:hover { border-color: var(--primary); color: var(--primary); }
+.chip.active {
+  border-color: var(--primary);
+  background: var(--primary-light);
+  color: var(--primary);
+  font-weight: 600;
+}
+.chip-n { color: inherit; opacity: 0.72; font-size: 11.5px; font-variant-numeric: tabular-nums; }
 
 /* 批量条吸顶,滚动长列表时仍能看到已选数量 */
 .bulk-bar {

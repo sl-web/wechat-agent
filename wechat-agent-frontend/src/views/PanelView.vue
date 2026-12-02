@@ -426,13 +426,14 @@ onMounted(load)
   padding: 12px 16px;
   cursor: pointer;
   user-select: none;
-  background: #fbfaf6;
+  background: var(--surface-3);
   border-bottom: 1px solid var(--border);
+  transition: background 0.12s ease;
 }
-.sec-head:hover { background: var(--primary-light); }
+.sec-head:hover { background: var(--primary-soft); }
 .sec-caret {
   font-size: 10px;
-  color: var(--text-sub);
+  color: var(--text-mute);
   transition: transform 0.15s;
   display: inline-block;
 }
@@ -441,7 +442,7 @@ onMounted(load)
 .sec-hint { font-size: 12px; color: var(--text-sub); }
 .sec-count { font-size: 12px; }
 .sec-body { padding: 14px 16px 6px; }
-/* 全局的 .spacer 只作用在 .topbar 下,这里要自己来一份把右侧徽章顶到行尾 */
+/* .spacer 现在全局有定义(见 src/style.css 工具类),这里保留是为了不改变面板内部原有的排版语义 */
 .spacer { flex: 1; }
 
 .pending-bar {

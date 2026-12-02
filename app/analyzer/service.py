@@ -4,8 +4,8 @@ from __future__ import annotations
 from datetime import datetime
 
 from app.analyzer.cleaner import Cleaner
-from app.analyzer.cluster import build_report, cluster_by_keywords
 from app.analyzer.scorer import score_batch
+from app.analyzer.simcluster import build_report_v2, cluster_by_similarity
 from app.core.config import get_all_config
 from app.core.db import connect
 
@@ -13,14 +13,21 @@ from app.core.db import connect
 def analyze(topics: list[dict], config: dict | None = None) -> dict:
     """输入:抓取入库的热点 dict 列表。
     输出: {"cleaned": [...], "scored": [...], "clusters": [...], "report": {...}}
+
+    ⚠️ 聚类走**内容相似度**(simcluster),不再用关键词命中。
+    原因:关键词只能回答"这条属于哪个品类",而报告要回答"今天哪几件事在刷屏"。
+    实测旧做法让 `#1 AI` 一个簇吃掉 100 条互不相干的新闻,人看不出任何结构。
     """
     cfg = config or get_all_config()
-    keywords: list = cfg.get("keywords", [])
 
     cleaned = Cleaner().clean(topics)
     scored = score_batch(cleaned, cfg)
-    clusters = cluster_by_keywords(scored, keywords)
-    report = build_report(clusters, top_n=cfg.get("top_n", 5) // 4 or 5)
+    clusters = cluster_by_similarity(scored)
+    report = build_report_v2(
+        clusters,
+        total_topics=len(scored),
+        top_n=max(5, cfg.get("top_n", 20) // 4),
+    )
 
     return {
         "cleaned": cleaned,
@@ -67,20 +74,29 @@ def persist_scores(scored: list[dict], db_path: str | None = None) -> int:
 
 
 def report_for_range(range_key: str | None = None, db_path: str | None = None,
-                     today: str | None = None) -> dict:
+                     today: str | None = None,
+                     date_from: str = "", date_to: str = "") -> dict:
     """按**时间范围实时**聚类出一份报告(只读:不落库、不改分数、不写 config)。
+
+    `range_key='custom'` 时用 date_from / date_to 指定闭区间(YYYY-MM-DD)。
 
     为什么是"实时聚类"而不是过滤历史快照:
     快照里的聚类是对**全部**热点算出来的,而 `members` 只截取了前 10 条 ——
     想按时间过滤成员,就算不出该主题在时段内的真实条数(会严重偏小),
-    计数字段和列表会对不上。而聚类本身只要几毫秒(实测 4~55ms,不调 LLM),
+    计数字段和列表会对不上。而聚类本身只要几百毫秒(实测 200 条 ~0.8s,不调 LLM),
     所以直接按范围重算,数字天然一致。
     """
     from app.core.daterange import normalize_range, range_bounds, range_label
     from app.core.db import connect
 
     key = normalize_range(range_key)
-    lo, hi = range_bounds(key, datetime.strptime(today, "%Y-%m-%d").date() if today else None)
+    lo, hi = range_bounds(
+        key,
+        datetime.strptime(today, "%Y-%m-%d").date() if today else None,
+        date_from=date_from,
+        date_to=date_to,
+    )
+    label = range_label(key, date_from, date_to)
 
     own = db_path is None
     conn = connect(db_path) if db_path else connect()
@@ -99,10 +115,11 @@ def report_for_range(range_key: str | None = None, db_path: str | None = None,
             conn.close()
 
     if not topics:
-        return {"report": None, "run_id": None, "range": key, "range_label": range_label(key),
+        return {"report": None, "run_id": None, "range": key, "range_label": label,
+                "date_from": date_from, "date_to": date_to,
                 "source_count": 0, "live": True,
                 "empty_reason": "该时间范围内没有热点素材(换个范围或先抓取)"}
     result = analyze(topics)
     return {"report": result["report"], "run_id": None, "range": key,
-            "range_label": range_label(key), "source_count": len(topics),
-            "live": True, "empty_reason": ""}
+            "range_label": label, "date_from": date_from, "date_to": date_to,
+            "source_count": len(topics), "live": True, "empty_reason": ""}

@@ -133,15 +133,26 @@ def test_confirm_published_keeps_existing_draft_url(db_path):
 
 # ---- 知识库清理 ----
 def test_clean_removes_expired_and_dup(db_path):
+    from datetime import date, timedelta
+
     p, tid, a1, a2 = db_path
+    today = date.today().isoformat()
+    # ⚠️ 这两条必须落在**保留期内**(默认 30 天),否则第 0 步 retention 会先把它们删掉,
+    # 第 1 步 dup 查询(fetch_date >= cutoff)根本看不到,断言必然失败。
+    # 原先写死 2026-09-09,2026-12-02 实测已过期 → 测试自己坏了,不是产品 bug。
+    in_window = (date.today() - timedelta(days=1)).isoformat()
     conn = connect(p)
     # 造一条过期热点 + 一条与 tid 同标题的热点
     conn.execute(
-        "INSERT INTO hot_topics(source, fetch_mode, title, url, fetch_date, expired_at) VALUES('wechat','crawler','过期','http://old', '2026-09-09','2020-01-01')"
+        "INSERT INTO hot_topics(source, fetch_mode, title, url, fetch_date, expired_at) VALUES('wechat','crawler','过期','http://old', ?, '2020-01-01')",
+        (in_window,),
     )
     conn.execute(
-        "INSERT INTO hot_topics(source, fetch_mode, title, url, fetch_date) VALUES('wechat','crawler','某热点','http://dup','2026-09-09')"
+        "INSERT INTO hot_topics(source, fetch_mode, title, url, fetch_date) VALUES('wechat','crawler','某热点','http://dup', ?)",
+        (today,),
     )
+    # 基线热点也要在保留期内,否则它先被清掉,同标题就无从比较
+    conn.execute("UPDATE hot_topics SET fetch_date=? WHERE id=?", (today, tid))
     conn.commit()
     conn.close()
     stats = clean_knowledge_base(db_path=_path(p))

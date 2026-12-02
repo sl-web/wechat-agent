@@ -94,6 +94,27 @@ const curKey = ref('fetch_today')
 const curMetric = computed(() => metricMap.find((m) => m.key === curKey.value) || metricMap[0])
 function pick(key) { curKey.value = key; loadMetric() }
 
+// 流水线操作的三个分步按钮(原在左侧卡片里,现移到标题行)
+const STAGE_BTNS = [
+  { stage: 'fetch', label: '仅抓取' },
+  { stage: 'analyze', label: '仅分析' },
+  { stage: 'generate', label: '仅生成' },
+]
+
+// 任务链节点 → 指标明细。点节点即看该环节的条目,数字不再在左侧重复一遍。
+const CHAIN_METRIC = {
+  fetch: 'fetch_today',
+  analyze: 'analyzed_today',
+  generate: 'generated_today',
+  review: 'pending_review',
+  push: 'pending_review',      // 「待推送」没有独立明细,归到待处理稿件
+  publish: 'published',
+}
+function pickChain(key) {
+  const m = CHAIN_METRIC[key]
+  if (m) pick(m)
+}
+
 // 明细
 const detail = ref(null)
 const detailLoading = ref(false)
@@ -174,7 +195,16 @@ onActivated(() => {
   <div class="page">
     <div class="page-title">
       运营看板
-      <button class="btn" @click="load(); loadMetric(); refreshStatus()" :disabled="loading">{{ loading ? '加载中…' : '刷新' }}</button>
+      <!-- 流水线操作从左侧大卡片移到标题行:它是一次性动作,不该占掉首屏 1/4 -->
+      <div class="dash-actions">
+        <button class="btn primary" :disabled="busy" @click="triggerStage('all', '一键流水线')">
+          {{ running === 'all' ? '执行中…' : '一键流水线' }}
+        </button>
+        <button v-for="b in STAGE_BTNS" :key="b.stage" class="btn sm" :disabled="busy"
+          @click="triggerStage(b.stage, b.label)">{{ b.label }}{{ running === b.stage ? '…' : '' }}</button>
+        <span class="head-divider"></span>
+        <button class="btn" @click="load(); loadMetric(); refreshStatus()" :disabled="loading">{{ loading ? '加载中…' : '刷新' }}</button>
+      </div>
     </div>
 
     <div v-if="error" class="empty">加载失败: {{ error }} (请确认后端已启动, dev 端口 8000)</div>
@@ -182,35 +212,6 @@ onActivated(() => {
     <div v-else-if="!data" class="empty">加载中…</div>
 
     <div v-else class="dash-layout">
-      <!-- 左侧竖排指标菜单 -->
-      <aside class="side-menu">
-        <div class="pipeline-box">
-          <button class="btn primary run-all" :disabled="busy" @click="triggerStage('all', '一键流水线')">
-            {{ running === 'all' ? '一键执行中…' : '▶ 一键流水线' }}
-          </button>
-          <div class="meta" style="margin-top:6px;">抓取→分析→生成,完成后人工审核</div>
-          <div class="row wrap" style="margin-top:8px;">
-            <button v-for="b in [{stage:'fetch',label:'仅抓取'},{stage:'analyze',label:'仅分析'},{stage:'generate',label:'仅生成'}]"
-              :key="b.stage" class="btn sm" :disabled="busy" @click="triggerStage(b.stage, b.label)">
-              {{ b.label }}{{ running === b.stage ? '…' : '' }}
-            </button>
-          </div>
-          <button v-if="progress && !progress.running && progress.ok !== null" class="btn sm"
-            style="margin-top:8px; width:100%;" @click="showPanel = !showPanel">
-            {{ showPanel ? '收起执行结果' : '查看上次执行结果' }}
-          </button>
-        </div>
-
-        <div class="menu-title">数据指标</div>
-        <div v-for="m in metricMap" :key="m.key" class="menu-item" :class="{ active: curKey === m.key }" @click="pick(m.key)">
-          <span class="label">{{ m.label }}</span>
-          <span class="num">{{ fmt(data[m.num]) }}</span>
-        </div>
-
-        <div class="meta" style="padding: 10px 4px;">提示:点击右侧条目可跳文章处理窗口;最近运行/效果/滞留见「运行监控」Tab。</div>
-      </aside>
-
-      <!-- 右侧详情区 -->
       <section class="detail-area">
         <!-- 执行进度面板 -->
         <div v-if="showPanel && progress" class="card progress-card" :class="{ failed: summary && !summary.ok }">
@@ -275,15 +276,24 @@ onActivated(() => {
           </div>
         </div>
 
-        <!-- 任务链进度 -->
+        <!-- 任务链进度:同时充当"指标切换器" -->
+        <!-- 原先左边另有一列「数据指标」,7 个数字里有 4 个和这里的节点完全相同,
+             等于同一批数字在一屏里出现两次。现在点节点即切明细,数字只留一份。 -->
         <div class="card chain-card">
           <div class="row between">
-            <h3 style="margin:0;">今日任务链进度<span class="meta" style="margin-left:8px;">{{ data.date }}</span></h3>
-            <span class="meta">机器采编排 · 人工审发</span>
+            <h3 style="margin:0;">今日任务链<span class="meta" style="margin-left:8px;">{{ data.date }}</span></h3>
+            <span class="chain-aside">
+              <button class="link-btn" :class="{ on: curKey === 'generation_failed' }"
+                @click="pick('generation_failed')">生成失败 {{ fmt(data.blacklist_or_fail) }}</button>
+              <button class="link-btn" :class="{ on: curKey === 'backfilled' }"
+                @click="pick('backfilled')">已回流 {{ fmt(data.backfilled_total) }}</button>
+            </span>
           </div>
           <div class="chain">
             <template v-for="(c, i) in data.chain || []" :key="c.key">
-              <div class="chain-node">
+              <div class="chain-node clickable"
+                   :class="{ on: CHAIN_METRIC[c.key] === curKey, stuck: c.key === 'review' && c.count > 0 }"
+                   @click="pickChain(c.key)">
                 <div class="chain-top">
                   <span class="badge" :class="chainCls(c)">{{ chainIcon(c) }}</span>
                   <strong>{{ c.label }}</strong>
@@ -340,60 +350,92 @@ onActivated(() => {
 </template>
 
 <style scoped>
-.dash-layout { display: flex; gap: 16px; align-items: flex-start; }
-.side-menu { width: 220px; flex-shrink: 0; background: #fff; border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; box-shadow: var(--shadow); position: sticky; top: 70px; }
-.pipeline-box { border-bottom: 1px dashed var(--border); padding-bottom: 12px; margin-bottom: 8px; }
-.run-all { width: 100%; font-size: 14px; padding: 9px 10px; }
-.menu-title { font-size: 12px; color: var(--text-sub); padding: 8px 6px 4px; }
-.menu-item { display: flex; justify-content: space-between; align-items: center; padding: 10px 10px; border-radius: 8px; cursor: pointer; margin-bottom: 2px; }
-.menu-item:hover { background: var(--primary-light); }
-.menu-item.active { background: var(--primary); color: #fff; }
-.menu-item .num { font-weight: 600; font-size: 16px; }
-.menu-item.active .num { color: #fff; }
-.detail-area { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+/* 单列:左侧那份指标列表已经并入任务链,不再需要两栏 */
+.dash-layout { display: block; }
+.menu-title { font-size: 11px; color: var(--text-mute); padding: 10px 6px 6px; letter-spacing: 0.04em; }
+.detail-area { display: flex; flex-direction: column; gap: 14px; }
+
+/* 标题行操作区 */
+.dash-actions { display: flex; align-items: center; gap: 6px; margin-left: auto; flex-wrap: wrap; }
+.head-divider { width: 1px; height: 18px; background: var(--border); margin: 0 4px; }
+/* 外层用 gap 排版,卡片自带的 margin-bottom 会变成双倍间距 */
+.detail-area .card { margin-bottom: 0; }
 
 /* 进度面板 */
-.progress-card { border-left: 4px solid var(--primary); }
-.progress-card.failed { border-left-color: #d9534f; }
+.progress-card { border-left: 3px solid var(--primary); }
+.progress-card.failed { border-left-color: var(--danger); }
 .steps { display: flex; align-items: stretch; gap: 6px; flex-wrap: wrap; margin-top: 12px; }
-.step { display: flex; gap: 8px; align-items: flex-start; padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; background: #fafaf8; min-width: 150px; }
-.step .dot { font-weight: 700; font-size: 14px; color: var(--text-sub); }
-.step.running { border-color: var(--primary); background: var(--primary-light); }
+.step { display: flex; gap: 8px; align-items: flex-start; padding: 9px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-3); min-width: 150px; }
+.step .dot { font-weight: 700; font-size: 13px; color: var(--text-mute); }
+.step.running { border-color: var(--primary); background: var(--primary-soft); }
 .step.running .dot { color: var(--primary); }
-.step.success { border-color: #2e7d32; background: #eef7ee; }
-.step.success .dot { color: #2e7d32; }
-.step.failed { border-color: #d9534f; background: #fdeeee; }
-.step.failed .dot { color: #d9534f; }
-.step-name { font-size: 13px; font-weight: 600; }
+.step.success { border-color: #b7e2ce; background: var(--success-light); }
+.step.success .dot { color: var(--success); }
+.step.failed { border-color: #f0c6c3; background: var(--danger-light); }
+.step.failed .dot { color: var(--danger); }
+.step-name { font-size: 12.5px; font-weight: 600; }
 .step-detail { font-size: 11px; color: var(--text-sub); margin-top: 2px; max-width: 230px; }
-.arrow { align-self: center; color: var(--text-sub); }
-.result { margin-top: 12px; padding: 10px 12px; border-radius: 8px; font-size: 13px; }
-.result.ok { background: #eef7ee; border: 1px solid #2e7d32; }
-.result.bad { background: #fdeeee; border: 1px solid #d9534f; }
-.err-line { color: #b3261e; font-size: 12px; margin-top: 4px; word-break: break-all; }
-.hint-line { color: #7a5c00; font-size: 12px; margin-top: 4px; }
-.note-line { color: #1b5e20; font-size: 12px; margin-top: 4px; }
+.arrow { align-self: center; color: var(--text-mute); font-size: 12px; }
+.result { margin-top: 12px; padding: 10px 12px; border-radius: var(--radius-sm); font-size: 13px; border: 1px solid var(--border); }
+.result.ok { background: var(--success-light); border-color: #b7e2ce; color: #0a5c3f; }
+.result.bad { background: var(--danger-light); border-color: #f0c6c3; color: #8f2722; }
+.err-line { color: var(--danger); font-size: 12px; margin-top: 4px; word-break: break-all; }
+.hint-line { color: var(--warn); font-size: 12px; margin-top: 4px; }
+.note-line { color: var(--success); font-size: 12px; margin-top: 4px; }
 .filter-note {
-  margin-top: 6px; font-size: 12px; color: var(--primary);
-  background: var(--primary-light); border-radius: 6px; padding: 5px 10px; display: inline-block;
+  margin-top: 8px; font-size: 11.5px; color: var(--primary);
+  background: var(--primary-light); border-radius: 6px; padding: 4px 10px; display: inline-block;
 }
-.sources { margin-top: 12px; }
-.src-chip { display: inline-block; font-size: 11px; padding: 3px 8px; border-radius: 12px; margin: 2px 6px 2px 0; border: 1px solid var(--border); }
-.src-chip.ok { background: #eef7ee; border-color: #2e7d32; color: #1b5e20; }
-.src-chip.bad { background: #fdeeee; border-color: #d9534f; color: #b3261e; }
-.src-cost { color: var(--text-sub); margin-left: 3px; }
-.logs { margin-top: 12px; border-top: 1px dashed var(--border); padding-top: 8px; }
+.sources { margin-top: 14px; }
+.src-chip {
+  display: inline-block; font-size: 11.5px; padding: 2px 9px; border-radius: 20px;
+  margin: 2px 6px 2px 0; border: 1px solid var(--border);
+  color: var(--text-sub); background: var(--surface-3); font-variant-numeric: tabular-nums;
+}
+.src-chip.ok { background: var(--success-light); border-color: #b7e2ce; color: var(--success); }
+.src-chip.bad { background: var(--danger-light); border-color: #f0c6c3; color: var(--danger); }
+.src-cost { color: var(--text-mute); margin-left: 3px; }
+.logs { margin-top: 14px; border-top: 1px solid var(--border); padding-top: 10px; }
 .log-line { display: flex; gap: 8px; align-items: center; font-size: 12px; padding: 2px 0; }
-.log-t { color: var(--text-sub); font-variant-numeric: tabular-nums; }
+.log-t { color: var(--text-mute); font-variant-numeric: tabular-nums; }
 .log-d { color: var(--text-sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* 任务链 */
-.chain { display: flex; align-items: stretch; gap: 6px; flex-wrap: wrap; margin-top: 12px; }
-.chain-node { flex: 1 1 150px; border: 1px solid var(--border); border-radius: 8px; padding: 10px; background: #fcfbf8; }
-.chain-top { display: flex; align-items: center; gap: 6px; font-size: 13px; }
-.chain-count { font-size: 20px; font-weight: 700; margin: 6px 0 2px; }
-.chain-count .unit { font-size: 12px; font-weight: 400; color: var(--text-sub); }
-.chain-last { font-size: 11px; color: var(--text-sub); }
+/* 用 grid 而不是 flex:链路节点数量是数据决定的(实测有 6 个),
+   flex 的 min-width 一超宽就变成"5 个一行 + 1 个独占一行",很难看。
+   grid 的 auto-fit 会自动均分,窄屏也能整齐降级。
+   节点之间的 → 箭头在换列之后会指向错误的方向,所以直接隐藏。 */
+.chain {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+.chain .arrow { display: none; }
+.chain-node { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 11px 12px; background: var(--surface-3); }
+/* 节点本身是"指标切换器":可点、可选。选中用浅底 + 主色边,不用实心块 */
+.chain-node.clickable { cursor: pointer; transition: border-color 0.12s ease, background 0.12s ease; }
+.chain-node.clickable:hover { border-color: var(--border-strong); background: var(--card); }
+.chain-node.on { border-color: var(--primary); background: var(--primary-soft); }
+/* 待审核积压:唯一值得加警示色的环节 —— 它卡住,后面全不流动 */
+.chain-node.stuck { border-color: var(--warn); background: var(--warn-light); }
+.chain-node.stuck.on { border-color: var(--primary); background: var(--primary-soft); }
+.chain-aside { display: flex; align-items: center; gap: 12px; }
+.link-btn {
+  border: 0; background: none; cursor: pointer; padding: 2px 0;
+  font-size: 12px; color: var(--text-mute); font-family: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.link-btn:hover { color: var(--primary); }
+.link-btn.on { color: var(--primary); font-weight: 600; }
+.chain-top { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text-sub); }
+.chain-top strong { color: var(--text); font-weight: 600; }
+.chain-count { font-size: 21px; font-weight: 600; margin: 6px 0 2px; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.chain-count .unit { font-size: 11.5px; font-weight: 400; color: var(--text-mute); letter-spacing: 0; }
+.chain-last { font-size: 11px; color: var(--text-mute); }
 
-@media (max-width: 860px) { .dash-layout { flex-direction: column; } .side-menu { width: 100%; position: static; } }
+@media (max-width: 860px) {
+  .dash-actions { margin-left: 0; width: 100%; margin-top: 8px; }
+  .head-divider { display: none; }
+}
 </style>

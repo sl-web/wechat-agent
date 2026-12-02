@@ -61,7 +61,7 @@ onActivated(() => { if (entered) load(); entered = true })
       <h3>最近运行记录</h3>
       <div v-if="data && data.recent_runs && data.recent_runs.length">
         <div v-for="rr in data.recent_runs" :key="rr.id" class="row between run-row"
-          style="padding: 8px 0; border-bottom: 1px solid #e0ded6;" @click="showRunDetail(rr)">
+          style="padding: 8px 0; border-bottom: 1px solid var(--border);" @click="showRunDetail(rr)">
           <span class="row" style="flex:1; min-width:0;">
             <span class="badge" :class="rr.status === 'success' ? 'green' : 'red'">{{ rr.status === 'success' ? '成功' : '失败' }}</span>
             <strong style="min-width:64px;">{{ rr.stage }}</strong>

@@ -106,13 +106,23 @@ def api_seed_template() -> dict:
 
 # ---- 审核 ----
 @router.get("/review/articles")
-def api_articles(status: str = "all", limit: int = 500, range: str = "today") -> dict:
+def api_articles(
+    status: str = "all",
+    limit: int = 500,
+    range: str = "today",
+    date_from: str = "",
+    date_to: str = "",
+) -> dict:
     """文章库总览:按状态 + 时间范围筛选。
 
-    status=all|单状态|多状态逗号;range=today(默认)|7d|30d|all。
+    status=all|单状态|多状态逗号;range=today(默认)|7d|30d|all|custom。
+    range=custom 时用 date_from / date_to(闭区间,YYYY-MM-DD)。
     统计与列表同一时间口径,避免"选了今天、计数还是历史总数"。
     """
-    return list_articles(status, limit=min(limit, 1000), range_key=range)
+    return list_articles(
+        status, limit=min(limit, 1000), range_key=range,
+        date_from=date_from, date_to=date_to,
+    )
 
 
 @router.get("/review/queue")
@@ -269,12 +279,17 @@ def api_sync_published() -> dict:
 
 
 @router.get("/backfill/stats")
-def api_backfill_stats(range: str = "all") -> dict:
+def api_backfill_stats(
+    range: str = "all",
+    date_from: str = "",
+    date_to: str = "",
+) -> dict:
     """回流数据看板:每篇本系统发布文章的反馈指标(阅读/点赞/分享/推荐/留言)+ 汇总。
 
-    `range` 按**发表时间**过滤(今天/近7天/近30天/全部时间),默认全部时间。
+    `range` 按**发表时间**过滤(今天/近7天/近30天/全部时间/自定义),默认全部时间。
+    `range=custom` 时用 date_from / date_to 指定闭区间。
     """
-    return stats_dashboard(range)
+    return stats_dashboard(range, date_from=date_from, date_to=date_to)
 
 
 @router.post("/backfill/refresh")
@@ -465,17 +480,21 @@ def api_pipeline_status() -> dict:
 
 
 @router.get("/analyze/report")
-def api_last_report(range: str = "today") -> dict:
+def api_last_report(
+    range: str = "today",
+    date_from: str = "",
+    date_to: str = "",
+) -> dict:
     """按时间范围返回归纳报告(供「分析报告」页),默认**当天**。
 
     说明:报告按所选范围**实时聚类**,不是回放某次分析的历史快照 ——
     快照里的 `members` 只截了前 10 条,按时间过滤成员算不出该主题在时段内的真实条数,
     计数会和列表对不上。聚类本身只要几毫秒(不调 LLM),所以直接重算,数字天然一致。
-    `range=all` 即"全部时间",看所有累积信息。
+    `range=all` 即"全部时间",看所有累积信息;`range=custom` 用 date_from / date_to。
     """
     from app.analyzer.service import report_for_range
 
-    out = report_for_range(range)
+    out = report_for_range(range, date_from=date_from, date_to=date_to)
     out["updated_at"] = None  # 实时结果没有"落库时间",前端以本地加载时间为准
     return out
 

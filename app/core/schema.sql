@@ -112,6 +112,48 @@ CREATE TABLE IF NOT EXISTS kb_clean_logs (
   cleaned_at TEXT DEFAULT (datetime('now', 'localtime'))
 );
 
+-- ---------------- 聊天窗口 ----------------
+-- 会话:一次连续对话。侧边栏「对话」页与全局抽屉**共用同一张表**,
+-- 所以两处看到的是同一份记录,不会各聊各的。
+CREATE TABLE IF NOT EXISTS chat_sessions (
+  id TEXT PRIMARY KEY,               -- uuid
+  title TEXT DEFAULT '',             -- 用第一句话自动命名
+  created_at TEXT DEFAULT (datetime('now', 'localtime')),
+  updated_at TEXT DEFAULT (datetime('now', 'localtime'))
+);
+
+-- 消息:含**工具调用轨迹**。
+-- ⚠️ 工具轨迹必须落库:`role='tool'` 的消息是模型下一轮的输入,
+-- 只存"用户说了什么、AI 回了什么"会让重启后的多轮彻底断片。
+CREATE TABLE IF NOT EXISTS chat_messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  session_id TEXT NOT NULL,
+  role TEXT NOT NULL,                -- user/assistant/tool/system
+  content TEXT DEFAULT '',
+  tool_name TEXT DEFAULT '',
+  tool_args TEXT DEFAULT '',         -- JSON 字符串
+  tool_ok INTEGER DEFAULT 1,
+  created_at TEXT DEFAULT (datetime('now', 'localtime'))
+);
+
+-- 待确认提案:改写正文这类**不可逆**动作先落成提案,人点了才写 articles。
+-- 铁律:机器采编排、人审发 —— 聊天里也不能绕过确认直接改稿。
+CREATE TABLE IF NOT EXISTS chat_pending (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  session_id TEXT NOT NULL,
+  article_id INTEGER NOT NULL,
+  field TEXT NOT NULL DEFAULT 'body', -- body/title/lead/quote/cta
+  before_text TEXT DEFAULT '',
+  after_text TEXT DEFAULT '',
+  instruction TEXT DEFAULT '',        -- 用户原话,便于事后追问"为什么改成这样"
+  status TEXT DEFAULT 'pending',      -- pending/applied/discarded
+  created_at TEXT DEFAULT (datetime('now', 'localtime')),
+  resolved_at TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_chatmsg_session ON chat_messages(session_id, id);
+CREATE INDEX IF NOT EXISTS idx_chatpending_session ON chat_pending(session_id, status);
+
 -- 索引
 CREATE INDEX IF NOT EXISTS idx_hot_fetch_date ON hot_topics(fetch_date);
 CREATE INDEX IF NOT EXISTS idx_hot_source ON hot_topics(source);

@@ -276,6 +276,8 @@ def list_articles(
     limit: int = 500,
     db_path: str | None = None,
     range_key: str | None = None,
+    date_from: str = "",
+    date_to: str = "",
 ) -> dict:
     """文章库总览:按状态 + 时间范围筛选,并给出分组统计。
 
@@ -295,7 +297,7 @@ def list_articles(
         # 统计与列表必须同源 —— 否则会出现"选了今天,「已生成」还显示历史总数"。
         from app.core.daterange import normalize_range, range_bounds, range_label
 
-        lo, hi = range_bounds(range_key) if range_key else (None, None)
+        lo, hi = range_bounds(range_key, date_from=date_from, date_to=date_to) if range_key else (None, None)
         applied = normalize_range(range_key) if range_key else "all"
         time_where, time_params = "", []
         if lo and hi:
@@ -341,7 +343,9 @@ def list_articles(
             "all_total": sum(counts.values()),
             "total": len(out),                   # 本次筛选命中的条数
             "range": applied,
-            "range_label": range_label(applied),
+            "range_label": range_label(applied, date_from, date_to),
+            "date_from": date_from or "",
+            "date_to": date_to or "",
             "rows": out,
         }
     finally:

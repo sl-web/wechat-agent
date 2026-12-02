@@ -100,6 +100,27 @@ class LLMClient:
             logger.error("LLM 调用失败: %s", e)
             raise LLMError(f"LLM 调用失败: {e}") from e
 
+    def chat_message(self, messages: list[dict], **kwargs: Any):
+        """返回**完整的 message 对象**(含 tool_calls),供聊天窗口的 Agent 循环用。
+
+        为什么不能复用 `chat()`:那个只取 `content`,而工具调用时 content 往往是空的,
+        真正要的东西在 `tool_calls` 里 —— 拿 content 会把"模型想调工具"变成"模型没说话"。
+        """
+        client = self._client()
+        self._apply_thinking(kwargs)
+        try:
+            resp = client.chat.completions.create(
+                model=kwargs.pop("model", self.model),
+                messages=messages,
+                temperature=kwargs.pop("temperature", self.temperature),
+                max_tokens=kwargs.pop("max_tokens", self.max_tokens),
+                **kwargs,
+            )
+            return resp.choices[0].message
+        except Exception as e:  # noqa: BLE001
+            logger.error("LLM 调用失败: %s", e)
+            raise LLMError(f"LLM 调用失败: {e}") from e
+
     def generate(self, system_prompt: str, user_prompt: str, **kwargs: Any) -> str:
         """简化入口:system + user 两段 prompt。"""
         messages = [

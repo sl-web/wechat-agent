@@ -652,38 +652,39 @@ onActivated(async () => {
 </template>
 
 <style scoped>
-.refs-card { border-left: 4px solid var(--primary); }
-.refs-block { border-top: 1px dashed var(--border); padding-top: 10px; margin-top: 10px; }
+.refs-card { border-left: 3px solid var(--primary); }
+.refs-block { border-top: 1px solid var(--border); padding-top: 10px; margin-top: 10px; }
 .refs-block:first-of-type { border-top: 0; padding-top: 6px; }
 .refs-title { font-size: 13px; font-weight: 600; margin-bottom: 6px; }
 .refs-summary {
   font-size: 12px; color: var(--text-sub); margin-top: 6px;
-  background: #fafaf8; border-radius: 6px; padding: 8px 10px; line-height: 1.7;
+  background: var(--surface-3); border-radius: 6px; padding: 8px 10px; line-height: 1.7;
 }
-.related-item { padding: 6px 0; border-bottom: 1px dotted var(--border); font-size: 13px; }
+.related-item { padding: 6px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
 .related-item:last-child { border-bottom: 0; }
 .material {
   margin-top: 8px; max-height: 320px; overflow: auto; white-space: pre-wrap;
-  font-size: 12px; line-height: 1.7; background: #fafaf8;
+  font-size: 12px; line-height: 1.7; background: var(--surface-3);
   border: 1px solid var(--border); border-radius: 6px; padding: 10px;
 }
 
 /* ---- 公众号推送 ---- */
-.push-card { border-left: 4px solid #07c160; }
+/* 这里的绿色是微信品牌色,不跟着主题走 —— 它是"这是推送动作"的识别符号 */
+.push-card { border-left: 3px solid #07c160; }
 /* 封面预览:左侧按 2.35:1 展示,右侧放按钮与说明 */
 .cover-box { display: flex; gap: 14px; margin-top: 12px; align-items: flex-start; }
 .cover-frame {
   width: 240px; flex: none; aspect-ratio: 900 / 383; border-radius: 8px;
-  overflow: hidden; background: #f2f4f7; border: 1px solid var(--border);
+  overflow: hidden; background: var(--surface-2); border: 1px solid var(--border);
   display: flex; align-items: center; justify-content: center;
 }
 .cover-frame img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.cover-empty { color: var(--text-sub); font-size: 12px; }
+.cover-empty { color: var(--text-mute); font-size: 12px; }
 .cover-side { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 /* 核心论点:全文最该被看到的一句 */
 .thesis-box {
   border-left: 3px solid var(--primary);
-  background: #f0f5fb;
+  background: var(--primary-soft);
   padding: 10px 12px;
   border-radius: 0 6px 6px 0;
   margin-top: 4px;
@@ -691,38 +692,39 @@ onActivated(async () => {
   font-weight: 600;
   line-height: 1.75;
 }
-.warn-text { color: var(--warn, #b7791f); }
-.ok-text { color: var(--success, #0f6e56); }
+.warn-text { color: var(--warn); }
+.ok-text { color: var(--success); }
 /* 标题候选:一次给 3 个不同形态,让人挑 */
 .title-cands {
-  border: 1px dashed var(--border); border-radius: 8px;
-  padding: 8px 10px; margin-bottom: 10px; background: #fbfaf7;
+  border: 1px solid var(--border); border-radius: var(--radius-sm);
+  padding: 8px 10px; margin-bottom: 10px; background: var(--surface-3);
 }
-.title-cand { padding: 7px 0; border-bottom: 1px dotted var(--border); }
+.title-cand { padding: 7px 0; border-bottom: 1px solid var(--border); }
 .title-cand:last-child { border-bottom: 0; padding-bottom: 0; }
-.push-progress { margin-top: 12px; border-top: 1px dashed var(--border); padding-top: 10px; }
+.push-progress { margin-top: 12px; border-top: 1px solid var(--border); padding-top: 10px; }
 .steps { display: flex; align-items: stretch; gap: 5px; flex-wrap: wrap; margin-top: 10px; }
 .step {
   display: flex; gap: 6px; align-items: flex-start; padding: 7px 10px;
-  border: 1px solid var(--border); border-radius: 8px; background: #fafaf8; min-width: 120px;
+  border: 1px solid var(--border); border-radius: var(--radius-sm);
+  background: var(--surface-3); min-width: 120px;
 }
-.step .dot { font-weight: 700; font-size: 13px; color: var(--text-sub); }
-.step.running { border-color: var(--primary); background: var(--primary-light); }
+.step .dot { font-weight: 700; font-size: 13px; color: var(--text-mute); }
+.step.running { border-color: var(--primary); background: var(--primary-soft); }
 .step.running .dot { color: var(--primary); }
-.step.success { border-color: #2e7d32; background: #eef7ee; }
-.step.success .dot { color: #2e7d32; }
-.step.failed { border-color: #d9534f; background: #fdeeee; }
-.step.failed .dot { color: #d9534f; }
+.step.success { border-color: #b7e2ce; background: var(--success-light); }
+.step.success .dot { color: var(--success); }
+.step.failed { border-color: #f0c6c3; background: var(--danger-light); }
+.step.failed .dot { color: var(--danger); }
 .step.skipped { opacity: 0.7; }
 .step-name { font-size: 12px; font-weight: 600; }
 .step-detail { font-size: 11px; color: var(--text-sub); margin-top: 1px; max-width: 190px; }
-.arrow { align-self: center; color: var(--text-sub); font-size: 12px; }
-.err-line { color: #b3261e; font-size: 12px; margin-top: 6px; word-break: break-all; }
-.hint-line { color: #7a5c00; font-size: 12px; margin-top: 4px; }
-.note-line { color: #1b5e20; font-size: 12px; margin-top: 6px; word-break: break-all; }
-.planb { margin-top: 12px; border-top: 1px dashed var(--border); padding-top: 10px; }
+.arrow { align-self: center; color: var(--text-mute); font-size: 12px; }
+.err-line { color: var(--danger); font-size: 12px; margin-top: 6px; word-break: break-all; }
+.hint-line { color: var(--warn); font-size: 12px; margin-top: 4px; }
+.note-line { color: var(--success); font-size: 12px; margin-top: 6px; word-break: break-all; }
+.planb { margin-top: 12px; border-top: 1px solid var(--border); padding-top: 10px; }
 .planb-preview {
-  margin-top: 8px; max-height: 340px; overflow: auto; background: #fff;
+  margin-top: 8px; max-height: 340px; overflow: auto; background: var(--card);
   border: 1px solid var(--border); border-radius: 6px; padding: 14px 16px;
 }
 </style>

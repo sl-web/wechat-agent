@@ -59,6 +59,11 @@ from app.web import router as web_router  # noqa: E402
 
 app.include_router(web_router.router, prefix="/api")
 
+# 聊天窗口:自然语言驱动抓取/分析/生成/改写(挂 /api/chat)
+from app.web import chat_router  # noqa: E402
+
+app.include_router(chat_router.router, prefix="/api/chat")
+
 
 def mount_frontend(app: FastAPI, dist_dir: Path) -> bool:
     """把前端构建产物挂到根路径。返回是否挂上。

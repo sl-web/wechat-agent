@@ -441,7 +441,8 @@ def _is_stub_row(row: dict) -> bool:
 
 
 def stats_dashboard(range_key: str | None = "all", db_path: str | None = None,
-                    limit: int = 500) -> dict:
+                    limit: int = 500,
+                    date_from: str = "", date_to: str = "") -> dict:
     """回流数据看板:每篇**已确认发布**的文章的最新反馈指标 + 历史趋势 + 汇总。
 
     ⚠️ 口径与写入侧、反查侧**完全同源**(都用 `_published_articles`):
@@ -455,7 +456,7 @@ def stats_dashboard(range_key: str | None = "all", db_path: str | None = None,
     from app.core.daterange import normalize_range, range_bounds, range_label
 
     key = normalize_range(range_key)
-    lo, hi = range_bounds(key)
+    lo, hi = range_bounds(key, date_from=date_from, date_to=date_to)
     own = db_path is None
     conn = connect(db_path) if db_path else connect()
     try:
@@ -511,7 +512,7 @@ def stats_dashboard(range_key: str | None = "all", db_path: str | None = None,
                              **{c: h.get(c) for c in STAT_COLUMNS}} for h in real_hist],
             })
         return {
-            "range": key, "range_label": range_label(key),
+            "range": key, "range_label": range_label(key, date_from, date_to),
             "summary": {
                 "published_total": len(arts),
                 "with_stats": with_stats,
